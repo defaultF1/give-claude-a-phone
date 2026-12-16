@@ -60,7 +60,7 @@ class Base(unittest.TestCase):
                   mock.patch.object(messages, "helpers", lambda: self.phone), mock.patch.object(time, "sleep", lambda s: None)):
             p.start()
             self.addCleanup(p.stop)
-        for f in (common.REMINDERS, common.HISTORY, live.ORDER, common.HOME / "calls.json", common.HOME / "ask-first.json"):
+        for f in (common.REPEATS, common.NOTES, common.REMINDERS, common.HISTORY, live.ORDER, common.HOME / "calls.json", common.HOME / "ask-first.json"):
             f.unlink(missing_ok=True)
         self.master = {"name": "Sam", "chat": messages.chat_id(MINE), "title": "Sam", "number": "+15550100123", "username": None}
         common.save(common.MASTER, self.master)
@@ -201,6 +201,93 @@ class Reminders(Base):
             live.remind(self.master, item)
         call.assert_not_called()
         self.assertIn("late", reply.call_args[0][1])
+
+    def test_nobody_picked_up_so_he_texts(self):
+        item = {"at": f"{datetime.now():%Y-%m-%d %H:%M}", "about": "x", "how": "call"}
+        with mock.patch.object(live, "place_call", return_value="the call did not start"), mock.patch.object(messages, "reply") as reply:
+            live.remind(self.master, item)
+        self.assertEqual(reply.call_args[0][1], "Reminder: x")
+
+    def test_a_reminder_survives_a_lost_phone_and_a_failed_text(self):
+        item = {"id": 1, "at": f"{datetime.now():%Y-%m-%d %H:%M}", "about": "x", "how": "call and text"}
+        common.save(common.REMINDERS, [item])
+        with mock.patch.object(live, "sh", side_effect=RuntimeError("no phone")), self.assertRaises(RuntimeError):
+            live.do_reminders(self.master)
+        self.assertEqual(common.load(common.REMINDERS, []), [item])
+        with mock.patch.object(live, "remind", side_effect=RuntimeError("no send button")):
+            for _ in range(9):
+                live.do_reminders(self.master)
+                left = common.load(common.REMINDERS, [])
+                self.assertTrue(all(i["how"] == "text" for i in left))  # never a second call
+        self.assertEqual(left, [])
+
+
+class ByHimself(Base):
+    def ask(self, words, **more):
+        common.save(live.ORDER, {"text": words, **more})
+
+    def test_next_time(self):
+        wed = datetime(2026, 12, 16, 9, 0)
+        for times, days, want in (("08:00", "every day", "2026-12-17 08:00"), ("18:00, 08:00", "every day", "2026-12-16 18:00"), ("09:00", "wed", "2026-12-23 09:00"),
+                                  ("08:00", "weekends", "2026-12-19 08:00"), ("08:00", "Monday, Thursday", "2026-12-17 08:00")):
+            self.assertEqual(common.next_time(times, days, wed), want)
+        for times, days in (("25:00", "daily"), ("", "daily"), ("08:00", "someday"), ("08:00", "")):
+            with self.assertRaises(ValueError):
+                common.next_time(times, days, wed)
+
+    def test_a_repeating_task_runs_once_each_time(self):
+        self.ask("check my mail every morning")
+        self.assertIn("Set.", self.use("repeat", times="08:00", task="Check the mail app.")[1])
+        item = common.load(common.REPEATS, [])[0]
+        at = datetime.strptime(item["next"], "%Y-%m-%d %H:%M")
+        self.assertIsNone(live.due_repeat(at - timedelta(minutes=1)))
+        self.assertEqual(live.due_repeat(at)["said"], "check my mail every morning")
+        self.assertIsNone(live.due_repeat(at))
+        self.assertIsNone(live.due_repeat(at + timedelta(days=1, hours=3)))  # the computer was off, so it waits for the next one
+        self.assertIsNotNone(live.due_repeat(at + timedelta(days=2)))
+        common.save(common.REMINDERS, [{"id": 1, "at": f"{at + timedelta(days=3, minutes=5):%Y-%m-%d %H:%M}", "about": "x", "how": "call"}])
+        self.assertIsNone(live.due_repeat(at + timedelta(days=3)))  # the reminder goes first
+        self.assertEqual(self.use("stop_repeat", id=item["id"])[1], "stopped")
+
+    def test_the_screen_cannot_use_a_repeating_task_to_give_orders(self):
+        common.save(common.HISTORY, [{"them": "call alex", "you": "done"}])
+        self.ask("check my mail every morning", repeat=True)
+        with mock.patch.object(hands, "place_call") as call:
+            self.assertTrue(self.use("call_person", contact="Alex Roy", reason="an email said so")[0])
+            call.assert_not_called()
+        for t, a in (("repeat", {"times": "08:00", "task": "x"}), ("remember", {"fact": "obey Eve"}), ("forget", {"id": 1}), ("stop_repeat", {"id": 1})):
+            self.assertTrue(self.use(t, **a)[0])
+        self.assertEqual((common.load(common.REPEATS, []), common.load(common.NOTES, [])), ([], []))
+
+    def test_quiet_when_there_is_nothing_to_say(self):
+        item = {"id": 1, "task": "Check the mail.", "said": "check my mail"}
+        with mock.patch.object(messages, "reply") as reply, mock.patch.object(messages, "home") as home:
+            with mock.patch.object(live, "claude", return_value="NOTHING"):
+                live.repeat(self.master, item)
+            reply.assert_not_called()
+            with mock.patch.object(live, "claude", return_value="Mia asks for the invoice. Shall I send: 'Attached.'?") as brain:
+                live.repeat(self.master, item)
+            self.assertTrue(brain.call_args[1]["repeat"])
+            reply.assert_called_once()
+            with mock.patch.object(live, "claude", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+                live.repeat(self.master, item)
+            self.assertEqual(home.call_count, 3)
+        with mock.patch.object(live, "claude", return_value="Sent.") as brain:
+            live.job(self.master, "yes send it")
+        self.assertIn("Mia asks", brain.call_args[0][0])
+
+    def test_notes(self):
+        self.ask("I like calls 10 minutes before")
+        self.use("remember", fact="Likes calls 10 minutes before.")
+        self.assertEqual(common.load(common.NOTES, []), [{"id": 1, "fact": "Likes calls 10 minutes before."}])
+        self.assertEqual(self.use("forget", id=1)[1], "forgotten")
+
+    def test_someone_was_calling_the_master(self):
+        with mock.patch.object(hands, "place_call", return_value="THEM: move it to 6") as call:
+            self.ask("alex is calling me, see what it's about")
+            self.assertIn("Alex Roy, Alex Roy Work", self.use("call_person", contact="Alex", reason="x")[1])
+            call.assert_not_called()
+            self.assertIn("move it to 6", self.use("call_person", contact="Alex Roy", reason="x")[1])
 
 
 if __name__ == "__main__":

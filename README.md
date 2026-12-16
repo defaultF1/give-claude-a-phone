@@ -85,7 +85,7 @@ The free one is used until you set up ElevenLabs. Both are explained in [calling
 - Calls, WhatsApp messages and the camera on one phone: a Samsung Galaxy M05 with Android 16, from Windows 11. Many phones may block access to call audio, so run `check` first.
 - Real calls have used ElevenLabs. The free engine has only been tested in practice calls.
 
-- Claude living in the phone is new. It has been tested on a pretend phone and with single jobs on a real one. A full day of texting and reminders has not been tested yet.
+- Claude living in the phone is new. It has been tested on a pretend phone and with single jobs on a real one. A full day of texting, reminders, regular jobs and calling people back has not been tested yet.
 
 ## Please use it decently
 

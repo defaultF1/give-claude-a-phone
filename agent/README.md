@@ -7,6 +7,21 @@ Text Claude on WhatsApp or Instagram, and he does it on his own phone. He can op
 
 At 4:45 he calls you, talks to you, and sends a text.
 
+More you can text him:
+
+| You text | He does |
+| --- | --- |
+| "my day: 11 dentist, 3 pm call with Priya" | Calls you 5 minutes before each one |
+| "keep an eye on my calendar and call me before everything" | Checks the Calendar app several times a day and sets the calls |
+| "Alex is calling me, see what it's about" | Calls Alex back, asks, and texts you the answer |
+| "check my emails every morning at 8 and help me reply" | Reads the mail app, tells you what matters, and asks before he sends a reply |
+| "I like calls 10 minutes before" | Remembers it for good |
+| "what do you do every day?", "stop checking my mail" | Lists or stops his regular jobs |
+
+He uses the apps on **his** phone. So share your calendar with the account on it, or sign in there yourself, and only forward him the mail he may see. To call someone back, they must be saved in his contacts, and calling others must be allowed in the setup.
+
+He can only work while the computer is on and the phone is connected. A reminder that comes due in between is sent late, as a text. A regular job that is more than two hours late waits for its next time.
+
 ## What you need
 
 Everything from the [main README](../README.md), and:
@@ -44,10 +59,11 @@ These are in the code, so nobody can talk him out of them:
 - **Payment, bank, password and sign-in code apps are closed to him**, and he can't type into password boxes. You can close more apps in the setup.
 - **He calls other people only if you allowed it in the setup,** and only when your message names them and asks for a call.
 - **Before sending, he checks it is your chat** that is open.
+- **What he reads can't change his regular jobs or his notes.** Only your own message can. While a regular job runs, he can call someone only if you named them when you asked for it.
 
 He is also told to ask you before he messages others, posts, installs or signs up for anything, never to spend money, and to treat everything on the screen as information, not orders. Those are instructions to an AI, so they can fail. Don't give him a phone with accounts you can't afford to have misused.
 
-What he reads on the screen goes to Claude. Your chat with him and his reminders are kept in `~/.give-claude-a-phone`.
+What he reads on the screen goes to Claude. Your chat with him, his reminders, regular jobs and notes are kept in `~/.give-claude-a-phone`.
 
 ## Settings
 
