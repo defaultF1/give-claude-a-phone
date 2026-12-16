@@ -12,6 +12,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { FRAME, HERE, loadConfig, log, mustHaveAgreed, ownerNumber, rms, sleep, wav } from "./lib.mjs";
 import { STYLES } from "./persona.mjs";
+import { askedNotToCall, ownerSaysCall, rememberNo, saidNo } from "./people.mjs";
 import { ElevenLabs } from "./engines/elevenlabs.mjs";
 import { Free } from "./engines/free.mjs";
 
@@ -29,6 +30,7 @@ Options:
   --style indian          plain or indian
   --voice indian          free engine: american, british or indian
   --save FILE             practice only: where to save the recording
+  --even-so               call someone who asked not to be called. Only when the owner has said so
   --yes                   don't ask before dialing. Only use it when the person in charge has said yes`;
 
 const REMOTE = "/data/local/tmp/claude-callaudio.jar";
@@ -38,7 +40,7 @@ const config = loadConfig();
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: Object.fromEntries(["number", "contact", "name", "owner", "reason", "opening", "engine", "style", "voice", "at", "save", "lines"]
-    .map((k) => [k, { type: "string" }]).concat([["yes", { type: "boolean" }], ["help", { type: "boolean", short: "h" }]])),
+    .map((k) => [k, { type: "string" }]).concat([["yes", { type: "boolean" }], ["even-so", { type: "boolean" }], ["help", { type: "boolean", short: "h" }]])),
 });
 
 const engineName = opt.engine || config.engine || (config.agentId || process.env.ELEVENLABS_SIGNED_URL ? "elevenlabs" : "free");
@@ -52,12 +54,15 @@ function makeEngine() {
   if (!style) throw new Error(`unknown style, use one of: ${Object.keys(STYLES).join(", ")}`);
   if (opt.voice && engineName !== "free") throw new Error("--voice is for the free engine. For ElevenLabs, choose the voice with setup-elevenlabs.mjs");
   log("engine:", engineName);
+  const recorded = engineName === "elevenlabs" && config.record;
+  let opening = opt.opening || (callee === owner ? `Hello ${callee}, this is Claude.` : `Hello ${callee}, this is Claude, ${owner}'s AI.`);
+  if (recorded && !/record/i.test(opening)) opening += " This call is recorded.";
   return new Kind({
     callee, owner, style, voice: engineName === "free" ? opt.voice || config.voice : undefined,
-    opening: opt.opening || (callee === owner ? `Hello ${callee}, this is Claude.` : `Hello ${callee}, this is Claude, ${owner}'s AI.`),
+    opening,
     reason: opt.reason || `A reminder ${owner} asked for. ${callee} has a team meeting today at five.`,
     recorded: engineName === "free" ? "no, it isn't recorded."
-      : config.record ? "yes, a recording is saved." : "the audio isn't saved, but a text transcript is.",
+      : recorded ? "yes, a recording is saved." : "the audio isn't saved, but a text transcript is.",
   });
 }
 
@@ -135,13 +140,19 @@ async function call() {
   if (opt.yes && !config.callOthers && number.replace(/\D/g, "") !== ownerNumber().replace(/\D/g, "")) {
     throw new Error("in the setup you chose that Claude only calls you. To call someone else, run this yourself without --yes, or change it: node setup.mjs");
   }
+  const before = saidNo(number);
+  if (before && opt.yes && !opt["even-so"]) {
+    throw new Error(`last time, on ${new Date(before.at).toDateString()}, ${before.name || "this person"} said: "${before.said}". Ask the owner whether to call anyway, then add --even-so`);
+  }
   if (!opt.yes) {
     if (!process.stdin.isTTY) throw new Error("not dialing without a yes. Ask the person in charge, then add --yes");
     const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const a = await rl.question(`Call ${opt.name || opt.contact || "this person"} on ${number}${opt.at ? " at " + opt.at : " now"}? (y/N) `);
+    if (before) console.log(`Last time, on ${new Date(before.at).toDateString()}, ${before.name || "this person"} said: "${before.said}".`);
+    const a = await rl.question(`${before ? "Call anyway: " : ""}Call ${opt.name || opt.contact || "this person"} on ${number}${opt.at ? " at " + opt.at : " now"}? (y/N) `);
     rl.close();
     if (!/^y(es)?$/i.test(a.trim())) return console.log("Not calling.");
   }
+  if (before) ownerSaysCall(number);
   if (wait) { log(`waiting until ${opt.at}. Keep this computer awake`); while (untilTime(opt.at) > 0) await sleep(Math.min(5000, untilTime(opt.at) + 50)); connectPhone(); }
   if (callState() !== 0) throw new Error("the phone is already in a call");
 
@@ -199,6 +210,11 @@ async function call() {
       if (callState() !== 1) { log("they hung up"); dialed = false; break; }
     }
     summary(engine);
+    const no = askedNotToCall(engine.said);
+    if (no && number.replace(/\D/g, "") !== ownerNumber().replace(/\D/g, "")) {
+      rememberNo({ number, name: opt.name || opt.contact || "", said: no });
+      log(`NOTE: ${opt.name || opt.contact || "they"} said: "${no}". Nobody is blocked. The owner decides, and will be asked before the next call`);
+    }
     if (engine.failed) throw new Error(`the call was cut short, ${engine.failed}`);
     log("RESULT: call completed");
     await engine.report();

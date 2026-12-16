@@ -11,7 +11,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from common import (MASTER, REMINDERS, NotAllowed, check_app, helpers, load, place_call, quote, save, settings, sh, wake)
+from common import (MASTER, HISTORY, REMINDERS, NotAllowed, check_app, helpers, load, place_call, quote, said_no, save, settings, sh, wake)
 import messages
 
 KEYS = {"enter", "back", "home", "delete", "tab", "up", "down", "left", "right", "volume_up", "volume_down"}
@@ -162,14 +162,27 @@ def call_person(contact, reason):
     if not settings().get("callOthers"):
         raise NotAllowed("in the setup, your master chose that you only call them. They can change it with: node setup.mjs")
     m = load(MASTER, {})
-    asked = load(MASTER.with_name("order.json"), {}).get("text", "").lower()
+    order = load(MASTER.with_name("order.json"), {}).get("text", "")
+    last = (load(HISTORY, []) or [{}])[-1].get("them", "")  # "call Alex", then "yes, call him"
+    asked = f"{last} {order}".lower()
     if not any(w in asked for w in re.findall(r"\w{3,}", contact.lower())) or not re.search(r"call|phone|ring", asked):
         raise NotAllowed("your master's message didn't ask you to call this person. Ask them first.")
     rows = sh("content query --uri content://com.android.contacts/data/phones --projection display_name:data1")
     found = {re.sub(r"[^\d+]", "", r[1]) for r in re.findall(r"display_name=(.*), data1=(.+)", rows) if r[0].strip().lower() == contact.strip().lower()}
     if len(found) != 1:
         return f"Found {len(found)} numbers for {contact!r}. Ask your master which one."
-    return place_call(found.pop(), contact, m.get("name", "my owner"), reason)
+    number = found.pop()
+    before, waiting = said_no(number), MASTER.with_name("ask-first.json")
+    if before:
+        q = load(waiting, {})
+        if q.get("number") != number or q.get("order") == order:  # your master hasn't answered yet
+            save(waiting, {"number": number, "order": order})
+            return (f'Not called yet. Last time, {contact} said: "{before["said"]}". They may only have been upset, so it is your master\'s decision. '
+                    f"Tell them what {contact} said and ask whether to call anyway.")
+        waiting.unlink(missing_ok=True)
+        if not re.search(r"\b(yes|yeah|yep|ok|okay|sure|haan?|call|phone|anyway|still|phir|kar)\b", order.lower()) or re.search(r"\b(no|don'?t|nahi|mat|leave)\b", order.lower()):
+            return "Your master did not say to call anyway, so you don't."
+    return place_call(number, contact, m.get("name", "my owner"), reason, even_so=bool(before))
 
 
 @tool("Set a reminder. At that time you call your master, text them, or both.",

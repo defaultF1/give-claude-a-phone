@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FRAME = 640; // 20 ms of 16 kHz mono 16-bit audio
-const HOME = process.env.CLAUDE_PHONE_HOME || path.join(homedir(), ".give-claude-a-phone");
+export const HOME = process.env.CLAUDE_PHONE_HOME || path.join(homedir(), ".give-claude-a-phone");
 const FILE = path.join(HOME, "config.json");
 
 export const loadConfig = () => (existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : {});

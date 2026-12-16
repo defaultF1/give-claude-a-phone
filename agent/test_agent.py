@@ -60,7 +60,7 @@ class Base(unittest.TestCase):
                   mock.patch.object(messages, "helpers", lambda: self.phone), mock.patch.object(time, "sleep", lambda s: None)):
             p.start()
             self.addCleanup(p.stop)
-        for f in (common.REMINDERS, common.HISTORY, live.ORDER):
+        for f in (common.REMINDERS, common.HISTORY, live.ORDER, common.HOME / "calls.json", common.HOME / "ask-first.json"):
             f.unlink(missing_ok=True)
         self.master = {"name": "Sam", "chat": messages.chat_id(MINE), "title": "Sam", "number": "+15550100123", "username": None}
         common.save(common.MASTER, self.master)
@@ -120,6 +120,27 @@ class Limits(Base):
             call.return_value = "ok"
             self.assertFalse(self.use("call_person", contact="Alex Roy", reason="x")[0])
             self.assertEqual(call.call_args[0][0], "+15550100199")
+
+    def test_an_angry_brother_is_for_the_master_to_judge(self):
+        """He says don't call me. Claude asks the master once, and the master's yes is enough."""
+        common.save(common.HOME / "calls.json", {"saidNo": {"15550100199": {"name": "Alex Roy", "said": "Don't call me!", "at": T}}})
+        with mock.patch.object(hands, "place_call", return_value="ok") as call:
+            common.save(live.ORDER, {"text": "call alex roy"})
+            answer = self.use("call_person", contact="Alex Roy", reason="dinner")[1]
+            self.assertIn("Don't call me!", answer)
+            self.assertIn("ask whether to call anyway", answer)
+            self.use("call_person", contact="Alex Roy", reason="dinner")  # trying again in the same job changes nothing
+            call.assert_not_called()
+            common.save(common.HISTORY, [{"them": "call alex roy", "you": "He said don't call. Call anyway?"}])
+            common.save(live.ORDER, {"text": "no leave it"})
+            self.use("call_person", contact="Alex Roy", reason="dinner")
+            call.assert_not_called()
+            common.save(live.ORDER, {"text": "call alex roy"})
+            self.use("call_person", contact="Alex Roy", reason="dinner")
+            common.save(common.HISTORY, [{"them": "call alex roy", "you": "He said don't call. Call anyway?"}])
+            common.save(live.ORDER, {"text": "haan he is just angry, call him"})
+            self.assertEqual(self.use("call_person", contact="Alex Roy", reason="dinner")[1], "ok")
+            self.assertTrue(call.call_args[1]["even_so"])
 
     def test_the_answers_from_setup_are_kept(self):
         common.save(live.ORDER, {"text": "call alex"})

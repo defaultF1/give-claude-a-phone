@@ -91,16 +91,23 @@ def wake():
     _awake = time.time()
 
 
-def place_call(number, name, owner, reason, opening=None):
+def place_call(number, name, owner, reason, opening=None, even_so=False):
     """One call through calling/call.mjs. Returns what was said."""
     if not re.fullmatch(r"\+?\d{7,15}", number):
         raise NotAllowed("that is not a phone number Claude may call")
     cmd = ["node", str(ROOT / "calling" / "call.mjs"), "call", "--number", number, "--name", name, "--owner", owner, "--reason", reason, "--yes"]
+    if even_so:
+        cmd.append("--even-so")
     if opening:
         cmd += ["--opening", opening]
     r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf8", errors="replace", timeout=300)
-    lines = [l for l in (r.stdout + r.stderr).splitlines() if re.search(r"CLAUDE:|THEM:|RESULT|Stopped", l)]
+    lines = [l for l in (r.stdout + r.stderr).splitlines() if re.search(r"CLAUDE:|THEM:|RESULT|NOTE|Stopped", l)]
     return re.sub(r"^\[ *[\d.]+s\] ?", "", "\n".join(lines), flags=re.M) or "the call did not start"
+
+
+def said_no(number):
+    """What this person said last time, if they asked not to be called."""
+    return (load(HOME / "calls.json", {}).get("saidNo") or {}).get(re.sub(r"\D", "", number))
 
 
 def log(*a):

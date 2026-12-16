@@ -44,3 +44,5 @@ When the user wants a call later today, confirm the time and the number, then ru
 ## Afterwards
 
 Report what happened from the last lines: `call completed`, `no answer`, or `not connected`. Quote what the other person said. If they said no or were busy, don't call again unless the user asks.
+
+If someone said not to call them, nobody gets blocked. Tell the user their exact words and let the user decide, because they know the person. The next call to that number stops and asks. Add `--even-so` only after the user, knowing what was said, tells you to call anyway.

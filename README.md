@@ -92,6 +92,14 @@ The free one is used until you set up ElevenLabs. Both are explained in [calling
 - Claude says it's an AI, and it never pretends to be a person. Please keep it that way.
 - Call people who are expecting it. Automated calls and call recording are restricted by law in many places, and following those rules is up to you.
 - It makes one call at a time, on purpose.
+- If someone says "don't call me", Claude tells you their words and asks you before he calls them again. You decide, because you know them. Please respect it when they mean it.
+
+## Known problems
+
+- Calling is only confirmed on one phone model. Many phones may block it.
+- Claude can mishear, most often short words, whispers and Hindi.
+- With the free engine, Claude only understands English.
+- WhatsApp and Instagram change their apps, which can break sending messages.
 
 ## Privacy
 

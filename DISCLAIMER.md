@@ -18,6 +18,8 @@ Please read this. It is short.
 - Tell people when a call is recorded, and ask them before you share or post it.
 - These points are general information, not legal advice.
 
+This is a free project. No paid service or support is offered with it.
+
 You can stop it at any time: press `Ctrl+C` on the computer, or turn off USB or Wireless debugging on the phone.
 
 This is an independent project. It is not made or endorsed by Anthropic, ElevenLabs, WhatsApp, Instagram or phone-harness.
