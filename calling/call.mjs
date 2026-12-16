@@ -6,6 +6,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import net from "node:net";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -30,7 +31,7 @@ Options:
   --yes                   don't ask before dialing. Only use it when the person in charge has said yes`;
 
 const REMOTE = "/data/local/tmp/claude-callaudio.jar";
-const PORT = 27199, RING_LIMIT = 40, CALL_LIMIT = 150;
+const RING_LIMIT = 40, CALL_LIMIT = 150;
 const config = loadConfig();
 
 const { values: opt, positionals } = parseArgs({
@@ -76,6 +77,7 @@ function connectPhone() {
   if (list.length > 1 && !want) throw new Error(`more than one phone is connected, set ANDROID_SERIAL to one of: ${list.join(", ")}`);
   SERIAL = ["-s", want || list[0]];
   adb("push", path.join(HERE, "phone", "callaudio.jar"), REMOTE);
+  adb("shell", `chmod 600 ${REMOTE}`);
 }
 
 const callState = () => { // 1 active, 3 dialing, 4 ringing, 0 idle; two SIMs report two lines
@@ -96,7 +98,7 @@ function contactNumber(name) {
 }
 
 function helper(mode) {
-  return spawn(ADB, [...SERIAL, "shell", `CLASSPATH=${REMOTE} app_process / CallAudio ${mode}`], { stdio: ["ignore", "ignore", "pipe"] });
+  return spawn(ADB, [...SERIAL, "shell", `CLASSPATH=${REMOTE} app_process / CallAudio ${mode}`], { stdio: ["pipe", "ignore", "pipe"] });
 }
 
 async function check() {
@@ -139,14 +141,20 @@ async function call() {
 
   const engine = makeEngine();
   if (engine.start) await engine.open(); // local engine: load before dialing so nobody waits
-  adb("forward", `tcp:${PORT}`, "localabstract:claude_call_audio");
+  // A new socket name, port and password for every call, so no other program can listen in.
+  // They travel over stdin because command lines can be read by other programs.
+  const name = "claude_call_" + randomBytes(8).toString("hex"), password = randomBytes(32).toString("hex");
+  const port = Number(adb("forward", "tcp:0", `localabstract:${name}`).trim());
+  if (!port) throw new Error("adb could not open a connection to the phone");
   const phone = helper("run 120");
+  phone.stdin.on("error", () => { });
+  phone.stdin.write(`${name} ${password}\n`);
   let dialed = false, sock = null;
   const hangUp = () => { if (dialed) { dialed = false; try { adb("shell", "input keyevent KEYCODE_ENDCALL"); } catch { log("could not hang up, please end the call on the phone"); } } };
   process.once("SIGINT", () => { hangUp(); process.exit(130); });
   try {
     await new Promise((ok, bad) => {
-      phone.stderr.on("data", (d) => { const s = String(d).trim(); if (process.env.DEBUG || /FAILED|voice:/.test(s)) log("phone:", s.replace(/\s+/g, " ")); if (s.includes("READY")) ok(); });
+      phone.stderr.on("data", (d) => { const s = String(d).trim(); if (process.env.DEBUG || /FAILED|voice:|turned away/.test(s)) log("phone:", s.replace(/\s+/g, " ")); if (s.includes("READY")) ok(); });
       phone.on("exit", () => bad(new Error("the helper on the phone stopped")));
       setTimeout(() => bad(new Error("the helper on the phone did not start")), 15000).unref();
     });
@@ -165,7 +173,8 @@ async function call() {
       await sleep(250);
     }
     const answered = Date.now();
-    sock = net.connect(PORT, "127.0.0.1");
+    sock = net.connect(port, "127.0.0.1");
+    sock.write(password); // always the first thing sent
     sock.setNoDelay(true);
     sock.on("error", (e) => log("audio link:", e.code));
     const HEAD = Buffer.from([1, FRAME >> 8, FRAME & 255]);
@@ -193,7 +202,7 @@ async function call() {
     sock?.end();
     await sleep(1200);
     phone.kill();
-    try { adb("forward", "--remove", `tcp:${PORT}`); } catch { }
+    try { adb("forward", "--remove", `tcp:${port}`); } catch { }
   }
 }
 

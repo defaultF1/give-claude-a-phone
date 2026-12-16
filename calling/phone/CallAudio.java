@@ -21,7 +21,8 @@ import java.lang.reflect.Method;
 /**
  * Call audio bridge, started with app_process as the adb shell user. Nothing is installed.
  *   probe : report what this phone allows. Opens no call and records nothing.
- *   run   : serve one local connection. Bytes in = agent voice (uplink),
+ *   run   : read a socket name and a one-time password from stdin, then serve
+ *           the one connection that knows the password. Bytes in = agent voice (uplink),
  *           bytes out = caller voice (downlink). 16 kHz mono 16-bit PCM.
  */
 public class CallAudio {
@@ -129,9 +130,32 @@ public class CallAudio {
         try { openRecord(ctx).release(); } catch (Throwable t) { log("downlink failed: " + t); }
     }
 
+    /** Waits for the connection that sends the right password and turns away every other one. */
+    static LocalSocket trusted(LocalServerSocket server, byte[] password) throws Exception {
+        while (true) {
+            LocalSocket s = server.accept();
+            try {
+                int uid = s.getPeerCredentials().getUid();
+                if (uid == 0 || uid == 2000) { // adb itself, never another app
+                    s.setSoTimeout(3000);
+                    byte[] got = new byte[password.length];
+                    new java.io.DataInputStream(s.getInputStream()).readFully(got);
+                    if (java.security.MessageDigest.isEqual(got, password)) {
+                        s.setSoTimeout(0);
+                        return s;
+                    }
+                }
+            } catch (java.io.IOException e) { /* too slow, or gone */ }
+            log("turned away a connection without the password");
+            try { s.close(); } catch (java.io.IOException e) { }
+        }
+    }
+
     /** Frames from the PC: type byte (1 audio, 2 flush), length (2 bytes), data. */
     static void run(Context ctx, final AudioManager am) throws Exception {
-        LocalServerSocket server = new LocalServerSocket("claude_call_audio");
+        String[] secret = new java.io.BufferedReader(new java.io.InputStreamReader(System.in)).readLine().trim().split(" ");
+        if (secret.length != 2 || secret[1].length() != 64) throw new IllegalArgumentException("no password given");
+        LocalServerSocket server = new LocalServerSocket(secret[0]);
         android.net.wifi.WifiManager.WifiLock lock = null;
         try {
             lock = ((android.net.wifi.WifiManager) ctx.getSystemService(Context.WIFI_SERVICE))
@@ -141,7 +165,7 @@ public class CallAudio {
             log("wifi lock held=" + lock.isHeld());
         } catch (Throwable t) { log("wifi lock unavailable: " + t); }
         log("READY");
-        final LocalSocket s = server.accept();
+        final LocalSocket s = trusted(server, secret[1].getBytes("US-ASCII"));
         final boolean wasMuted = am.isMicrophoneMute();
         final AudioTrack track = openTrack(ctx, am);
         final AudioRecord rec = openRecord(ctx);
