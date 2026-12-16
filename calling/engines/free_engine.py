@@ -1,6 +1,6 @@
 # /// script
-# requires-python = ">=3.10,<3.13"
-# dependencies = ["faster-whisper>=1.1", "kokoro-onnx>=0.4", "numpy"]
+# requires-python = ">=3.11,<3.13"
+# dependencies = ["faster-whisper==1.2.1", "kokoro-onnx==0.6.1", "numpy>=2,<3"]
 # ///
 """Free voice engine: Whisper listens, Claude Code answers, Kokoro speaks.
 
@@ -8,7 +8,7 @@ stdin : one JSON line {prompt, opening}, then packets. 1 + length (2 bytes) +
         16 kHz mono 16-bit audio, or 2 = the call was answered, say hello.
 stdout: packets. Type byte (1 audio, 2 JSON), length (4 bytes), payload.
 """
-import json, os, queue, re, shutil, struct, subprocess, sys, tempfile, threading, time, urllib.request
+import hashlib, json, os, queue, re, shutil, struct, subprocess, sys, tempfile, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -16,8 +16,12 @@ import numpy as np
 
 HOME = Path.home() / ".give-claude-a-phone" / "models"
 RELEASE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
-MODELS = {"kokoro.onnx": "kokoro-v1.0.onnx", "voices.bin": "voices-v1.0.bin"}
+MODELS = {  # saved as: (file to download, the SHA-256 it must have)
+    "kokoro.onnx": ("kokoro-v1.0.onnx", "7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5"),
+    "voices.bin": ("voices-v1.0.bin", "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d"),
+}
 WHISPER = os.environ.get("CLAUDE_PHONE_WHISPER", "base")
+WHISPER_VERSION = {"base": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"}  # the exact copy that was tested
 VOICE = os.environ.get("CLAUDE_PHONE_VOICE", "am_michael")
 MODEL = os.environ.get("CLAUDE_PHONE_MODEL", "haiku")
 PAUSE = 0.55  # seconds of quiet that mean the other person has finished
@@ -65,6 +69,9 @@ class Claude:
                 m = json.loads(line)
             except ValueError:
                 continue
+            if m.get("type") == "system" and m.get("tools"):  # a caller must never be able to reach a tool
+                self.p.kill()
+                raise RuntimeError("Claude Code started with tools switched on, so the call was stopped")
             if m.get("type") == "stream_event":
                 piece = m["event"].get("delta", {}).get("text")
                 if piece:
@@ -91,11 +98,16 @@ class Scripted:
 
 def models():
     HOME.mkdir(parents=True, exist_ok=True)
-    for name, remote in MODELS.items():
+    for name, (remote, expected) in MODELS.items():
         if not (HOME / name).exists():
             tell(note=f"downloading the free voice ({remote}), only needed once")
             part = HOME / (name + ".part")
             urllib.request.urlretrieve(RELEASE + remote, part)
+            with open(part, "rb") as f:
+                actual = hashlib.file_digest(f, "sha256").hexdigest()
+            if actual != expected:
+                part.unlink()
+                raise RuntimeError(f"{remote} is not the file that was expected, so it was deleted. Please report this")
             part.replace(HOME / name)
 
 
@@ -104,7 +116,7 @@ class Call:
         from faster_whisper import WhisperModel
         from kokoro_onnx import Kokoro
         models()
-        self.stt = WhisperModel(WHISPER, device="cpu", compute_type="int8", cpu_threads=min(8, os.cpu_count() or 4))
+        self.stt = WhisperModel(WHISPER, revision=WHISPER_VERSION.get(WHISPER), device="cpu", compute_type="int8", cpu_threads=min(8, os.cpu_count() or 4))
         self.tts = Kokoro(str(HOME / "kokoro.onnx"), str(HOME / "voices.bin"))
         self.brain = (Scripted if os.environ.get("CLAUDE_PHONE_SCRIPT") else Claude)(setup["prompt"])
         self.opening = setup["opening"]

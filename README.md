@@ -22,7 +22,10 @@ iPhones can be controlled through phone-harness on a Mac, but calling is Android
 git clone https://github.com/defaultF1/give-claude-a-phone.git
 cd give-claude-a-phone
 uv tool install --python 3.12 ./phone-harness
+phone-harness config set telemetry false
 ```
+
+The last line turns off phone-harness's tracking. See [Privacy](#privacy) for what it sends if you leave it on.
 
 Connect the phone by following [phone-harness/setup/android.md](phone-harness/setup/android.md). Then open this folder in Claude Code and say:
 
@@ -77,7 +80,15 @@ The free one is used until you set up ElevenLabs. Both are explained in [calling
 
 ## Privacy
 
-phone-harness sends usage statistics to its makers unless you turn that off with `phone-harness config set telemetry false`. The calling part has no tracking.
+**phone-harness has tracking that is on until you turn it off.** It sends its makers the scripts Claude runs on your phone and what those scripts print, which can include message text and what is on your screen. Turn it off with:
+
+```bash
+phone-harness config set telemetry false
+```
+
+The calling part has no tracking. With ElevenLabs, the call's audio goes to them and they keep a transcript. With the free engine the audio stays on your computer, and the text goes to Claude.
+
+Found a security problem? Please open an issue that says so without the details, and we'll arrange a private way to share them.
 
 ## Credits and license
 
