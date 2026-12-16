@@ -49,6 +49,7 @@ class Phone:
     def ui(self): return self.nodes
     def tap(self, x, y): self.done.append(("tap", x, y))
     def type_text(self, s): self.done.append(("type", s))
+    def swipe(self, d): self.done.append(("swipe", d))
     def open_app(self, n): self.app = {"pay": "com.phonepe.app"}.get(n, "com.example." + n); return self.app
     def home(self): self.done.append("home")
 
@@ -288,6 +289,78 @@ class ByHimself(Base):
             self.assertIn("Alex Roy, Alex Roy Work", self.use("call_person", contact="Alex", reason="x")[1])
             call.assert_not_called()
             self.assertIn("move it to 6", self.use("call_person", contact="Alex Roy", reason="x")[1])
+
+
+def button(text, x, y=100, clickable=True, **more):
+    return {"id": "", "text": text, "desc": "", "x": x, "y": y, "clickable": clickable, **more}
+
+
+class Quick(Base):
+    def taps(self):
+        return [d for d in self.phone.done if d[0] in ("tap", "type")]
+
+    def test_several_steps_in_one_go(self):
+        self.phone.nodes = [button("Search", 10), button("Search settings", 20)]
+        out = self.use("do", steps=[{"do": "tap", "what": "search"}, {"do": "type", "what": "dark mode"}, {"do": "swipe", "what": "up"}])[1]
+        self.assertEqual(self.taps(), [("tap", 10, 100), ("type", "dark mode")])
+        self.assertIn("Done: tapped 'search', type 'dark mode', swipe 'up'.", out)
+
+    def test_it_stops_instead_of_guessing(self):
+        self.phone.nodes = [button("Delete", 10), button("Delete", 20), button("OK", 30)]
+        out = self.use("do", steps=[{"do": "tap", "what": "Delete"}, {"do": "tap", "what": "OK"}])[1]
+        self.assertIn("2 times", out)
+        self.assertIn("isn't on the screen", self.use("do", steps=[{"do": "tap", "what": "Send"}, {"do": "tap", "what": "OK"}])[1])
+        self.assertEqual(self.taps(), [])
+
+    def test_the_limits_hold_in_every_step(self):
+        self.phone.nodes = [button("Pay", 10), button("Next", 20)]
+        tap = self.phone.tap
+
+        def opens_a_payment_app(x, y):
+            tap(x, y)
+            self.phone.app = "com.phonepe.app"
+        self.phone.tap = opens_a_payment_app
+        self.use("do", steps=[{"do": "tap", "what": "Pay"}, {"do": "tap", "what": "Next"}])
+        self.assertEqual(self.taps(), [("tap", 10, 100)])
+        self.phone.app, self.phone.xml = "com.example", '<node password="true" focused="true" />'
+        self.use("do", steps=[{"do": "type", "what": "hunter2"}])
+        self.assertEqual(len(self.taps()), 1)
+
+    def test_a_keypad_is_read_once(self):
+        self.phone.nodes, reads = [button(c, i) for i, c in enumerate("0123456789+=")], []
+        self.phone.ui = lambda: reads.append(1) or self.phone.nodes
+        self.use("do", steps=[{"do": "tap", "what": c} for c in "84+17="])
+        self.assertEqual([t[1] for t in self.taps()], [8, 4, 10, 1, 7, 11])
+        self.assertEqual(len(reads), 2)  # the keypad, and the answer
+
+    def test_claude_never_works_without_his_hands(self):
+        """Claude Code can start before its tools are ready. He would make up what he did."""
+        starts = []
+
+        class Code:
+            def __init__(self, *a, **k):
+                ready = len(starts) >= 2
+                starts.append(ready)
+                self.stdin = mock.Mock()
+                tools = ["mcp__phone__tap"] if ready else []
+                self.stdout = [json.dumps({"type": "system", "subtype": "init", "tools": tools}), json.dumps({"type": "result", "result": "real" if ready else "made up"})]
+
+            def kill(self): pass
+        with mock.patch.object(live.subprocess, "Popen", Code), mock.patch.object(live.shutil, "which", return_value="claude"):
+            self.assertEqual(live.claude("x", self.master, "x"), "real")
+        self.assertEqual(starts, [False, False, True])
+
+    def test_links(self):
+        self.use("open_link", url="https://www.youtube.com/results?search_query=lofi&x=1")
+        self.assertTrue(any("VIEW -d 'https://www.youtube.com" in str(d) for d in self.phone.done))
+        for bad in ("upi://pay?pa=x", "http://x.com", "https://x.com/'; rm -rf /", "intent://x", "tel:112"):
+            self.assertTrue(self.use("open_link", url=bad)[0])
+
+    def test_notifications(self):
+        def n(title, text): return f"NotificationRecord\n    android.title=String ({title})\n    android.text=String ({text})\n    android.x=Boolean (true)\n"
+        self.phone.notes = {MINE: note([(T, "Sam", "hi")]), "0|com.google.android.gm|1|a|1": n("Mia", "Invoice (November)"), "0|com.phonepe.app|1|a|1": n("Paid", "500"),
+                            "0|com.google.android.apps.messaging|1|a|1": n("Shop", "Your OTP is 48 21 93")}
+        self.assertEqual(self.use("notifications")[1].splitlines(), ["com.google.android.gm: Mia - Invoice (November)", "com.google.android.apps.messaging: Shop - Your OTP is [hidden]"])
 
 
 if __name__ == "__main__":

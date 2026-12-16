@@ -8,7 +8,7 @@ import re
 import time
 from urllib.parse import quote as urlquote
 
-from common import helpers, quote, sh, wake
+from common import NotAllowed, check_app, helpers, quote, sh, wake
 
 APPS = {"whatsapp": "com.whatsapp", "instagram": "com.instagram.android"}
 
@@ -63,6 +63,28 @@ def new_from(master, since):
         if chat_id(k) == master.get("chat"):
             out += [m for m in read(k) if m[0] > since]
     return sorted(set(out))
+
+
+def others(master):
+    """Everything else that came in, for Claude to know about. Codes for signing in are hidden."""
+    rows = []
+    for k in [k.strip() for k in sh("cmd notification list").splitlines() if k.count("|") >= 3][:40]:
+        app = k.split("|")[1]
+        if app in ("android", "com.android.systemui") or (master.get("chat") and chat_id(k) == master["chat"]):
+            continue
+        try:
+            check_app(app)
+        except NotAllowed:
+            continue
+        out = sh(f"cmd notification get {quote(k)}")
+        head, body = (re.search(rf"android\.{w}=\w+ \((.*?)\)(?=\n\s+(?:android\.|\S+=)|\n|$)", out) for w in ("title", "text"))
+        line = " - ".join(" ".join(m[1].split())[:300] for m in (head, body) if m and m[1].strip())
+        if not line:
+            continue
+        if re.search(r"\b(otp|code|pin|password|passcode|verif\w*|one.time)\b", line, re.I):
+            line = re.sub(r"\d(?:[ -]?\d){3,7}", "[hidden]", line)
+        rows.append(f"{app}: {line}")
+    return list(dict.fromkeys(rows))
 
 
 # ---- answering ---------------------------------------------------------------
@@ -158,6 +180,17 @@ def take_photo(camera="back"):
         if now and now != before:
             return f"content://media/external/images/media/{now}"
     raise RuntimeError("the camera didn't save a photo")
+
+
+def take_screenshot():
+    """Returns the picture's address on the phone. Each one replaces the last."""
+    name = "claude-screen.png"
+    sh(f"mkdir -p /sdcard/Pictures && screencap -p /sdcard/Pictures/{name}")
+    sh(f"content call --uri content://media --method scan_file --arg /sdcard/Pictures/{name}")
+    m = re.search(r"_id=(\d+)", sh(f"content query --uri content://media/external/images/media --projection _id --where \"_display_name='{name}'\""))
+    if not m:
+        raise RuntimeError("the screenshot wasn't saved")
+    return f"content://media/external/images/media/{m[1]}"
 
 
 def send_photo(master, photo, caption=""):

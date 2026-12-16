@@ -50,7 +50,8 @@ def look():
     for n in nodes:
         label = n["text"] or n["desc"] or (n["id"].split("/")[-1] if n["clickable"] else "")
         if label:
-            rows.append(f'{n["x"]},{n["y"]} {"[tap] " if n["clickable"] else ""}{label[:200]!r}')
+            kind = "[type here] " if n.get("class", "").endswith("EditText") else "[tap] " if n["clickable"] else ""
+            rows.append(f'{n["x"]},{n["y"]} {kind}{label[:200]!r}')
     return f"app: {app}\n" + "\n".join(rows[:150])
 
 
@@ -80,27 +81,128 @@ def hold(x, y):
     return look()
 
 
-@tool("Type into the box that is selected. English letters only, so write Hindi as 'haan', 'theek hai'.", words=text("what to type"))
-def type_text(words):
+def write(words):
     ready()
     if not words.isascii():
-        return "Only English letters can be typed. Write it again without emoji or other scripts."
+        raise ValueError("only English letters can be typed. Write it again without emoji or other scripts")
     xml = sh("uiautomator dump /dev/tty")
     if any('password="true"' in n and 'focused="true"' in n for n in re.findall(r"<node [^>]*>", xml)):
         raise NotAllowed("that is a password box. Claude never types passwords. Ask your master to do it.")
     helpers().type_text(words)
     time.sleep(0.5)
+
+
+@tool("Type into the box that is selected. English letters only, so write Hindi as 'haan', 'theek hai'.", words=text("what to type"))
+def type_text(words):
+    write(words)
     return look()
 
 
-@tool("Press a key.", key=text("which key", enum=sorted(KEYS)))
-def press(key):
+def push(key):
     if key not in KEYS:
         raise NotAllowed("that key isn't available")
     ready()
     {"home": helpers().home, "back": helpers().back}.get(key, lambda: helpers().press(key))()
     time.sleep(0.6)
+
+
+@tool("Press a key.", key=text("which key", enum=sorted(KEYS)))
+def press(key):
+    push(key)
     return look()
+
+
+def find(label, nodes):
+    """The one thing on the screen with this label. Never a guess between two."""
+    want = label.strip().lower()
+    names = lambda n: [s.strip().lower() for s in (n["text"], n["desc"]) if s.strip()]
+    hits = [n for n in nodes if want in names(n)] or [n for n in nodes if any(want in s for s in names(n))]
+    if len(hits) > 1:
+        hits = [n for n in hits if n["clickable"]] or hits
+    if len({(n["x"], n["y"]) for n in hits}) > 1:
+        raise ValueError(f"{label!r} is on the screen {len(hits)} times, so tap it by its x and y")
+    return hits[0] if hits else None
+
+
+def tap_label(label, nodes):
+    """Taps it, waiting a little if it isn't there yet. Gives back what was on the screen."""
+    for _ in range(4):
+        ready()
+        nodes = nodes or helpers().ui()
+        n = find(label, nodes)
+        if n:
+            helpers().tap(n["x"], n["y"])
+            return nodes
+        nodes = None
+        time.sleep(0.5)
+    raise ValueError(f"{label!r} isn't on the screen")
+
+
+@tool("Do several steps in one go, much faster than one by one. Use it whenever you know the next steps. It stops at the first step that fails, and shows you the screen at the end.",
+      steps={"type": "array", "minItems": 1, "maxItems": 20, "description": "the steps, in order", "items": {
+          "type": "object", "required": ["do", "what"], "additionalProperties": False, "properties": {
+              "do": text("the action", enum=["tap", "type", "press", "swipe", "wait"]),
+              "what": text("tap: the words on the button exactly as look shows them. type: the text. press: the key. swipe: the direction. wait: seconds")}}})
+def do(steps):
+    nodes, done = None, []
+    for s in steps[:20]:
+        act, what = s["do"], str(s["what"])
+        try:
+            if act == "tap":
+                nodes = tap_label(what, nodes)
+                # a keypad stays where it is, so the next key needs no new look at the screen
+                keypad = len(what) == 1 and sum(len((n["text"] or n["desc"]).strip()) == 1 for n in nodes) >= 10
+                nodes = nodes if keypad else None
+                time.sleep(0.15 if keypad else 0.6)
+                done.append(f"tapped {what!r}")
+                continue
+            nodes = None
+            if act == "type":
+                write(what)
+            elif act == "press":
+                push(what)
+            elif act == "swipe":
+                ready()
+                helpers().swipe(what)
+                time.sleep(0.6)
+            elif act == "wait":
+                time.sleep(max(0, min(20, float(what))))
+            else:
+                raise NotAllowed("that action isn't available")
+            done.append(f"{act} {what!r}")
+        except Exception as e:
+            return f"Done: {', '.join(done) or 'nothing'}. Stopped at {act} {what!r}: {e}\n" + look()
+    return f"Done: {', '.join(done)}.\n" + look()
+
+
+@tool("Open a web address directly. If the phone has the app for it, the app opens at that page. The fastest way to a search, a profile, a place or a video.",
+      url=text("a full https address"))
+def open_link(url):
+    if not re.fullmatch(r"https://[^\s'\"\\]+", url):
+        raise NotAllowed("only https addresses can be opened")
+    wake()
+    sh("am start -W -a android.intent.action.VIEW -d " + quote(url))
+    time.sleep(1.5)
+    return look()
+
+
+PAGES = {"main": "SETTINGS", "display": "DISPLAY_SETTINGS", "wifi": "WIFI_SETTINGS", "bluetooth": "BLUETOOTH_SETTINGS", "sound": "SOUND_SETTINGS",
+         "battery": "BATTERY_SAVER_SETTINGS", "storage": "INTERNAL_STORAGE_SETTINGS", "date and time": "DATE_SETTINGS", "language": "LOCALE_SETTINGS", "apps": "APPLICATION_SETTINGS"}
+
+
+@tool("Open a page of the phone's settings directly. Dark mode and brightness are under display.", page=text("which page", enum=list(PAGES)))
+def open_settings(page):
+    if page not in PAGES:
+        raise NotAllowed("that page isn't available")
+    ready()
+    sh("am start -W -a android.settings." + PAGES[page])
+    time.sleep(1)
+    return look()
+
+
+@tool("Read the notifications on your phone: what came in, from which app. The quickest way to see what is new.")
+def notifications():
+    return "\n".join(messages.others(load(MASTER, {}))) or "nothing new"
 
 
 @tool("Swipe. Swiping up shows what is further down.", direction=text("direction", enum=["up", "down", "left", "right"]))
@@ -139,6 +241,12 @@ def wait(seconds):
       camera=text("which camera", enum=["back", "front"]), caption=text("short text to send with it", default=""))
 def send_photo(camera="back", caption=""):
     return messages.send_photo(load(MASTER, {}), messages.take_photo(camera), caption)
+
+
+@tool("Send your master a picture of what is on your screen now.", caption=text("short text to send with it", default=""))
+def send_screenshot(caption=""):
+    ready()
+    return messages.send_photo(load(MASTER, {}), messages.take_screenshot(), caption)
 
 
 @tool("Send your master a message now, in the chat they wrote from. Only for news during a long job: your final answer is sent by itself.",

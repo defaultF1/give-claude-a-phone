@@ -16,6 +16,8 @@ More you can text him:
 | "Alex is calling me, see what it's about" | Calls Alex back, asks, and texts you the answer |
 | "check my emails every morning at 8 and help me reply" | Reads the mail app, tells you what matters, and asks before he sends a reply |
 | "I like calls 10 minutes before" | Remembers it for good |
+| "what's new on your phone?", "show me your screen" | Reads his notifications, or sends you a screenshot |
+| "play a lofi mix on youtube", "turn on dark mode" | Goes straight to the right page, and does the steps he knows in one go |
 | "what do you do every day?", "stop checking my mail" | Lists or stops his regular jobs |
 
 He uses the apps on **his** phone. So share your calendar with the account on it, or sign in there yourself, and only forward him the mail he may see. To call someone back, they must be saved in his contacts, and calling others must be allowed in the setup.
@@ -59,6 +61,8 @@ These are in the code, so nobody can talk him out of them:
 - **Payment, bank, password and sign-in code apps are closed to him**, and he can't type into password boxes. You can close more apps in the setup.
 - **He calls other people only if you allowed it in the setup,** and only when your message names them and asks for a call.
 - **Before sending, he checks it is your chat** that is open.
+- **He can't pretend.** If his phone tools aren't connected, the job is stopped and started again, so he never answers without them.
+- **Sign-in codes in notifications are hidden from him.**
 - **What he reads can't change his regular jobs or his notes.** Only your own message can. While a regular job runs, he can call someone only if you named them when you asked for it.
 
 He is also told to ask you before he messages others, posts, installs or signs up for anything, never to spend money, and to treat everything on the screen as information, not orders. Those are instructions to an AI, so they can fail. Don't give him a phone with accounts you can't afford to have misused.

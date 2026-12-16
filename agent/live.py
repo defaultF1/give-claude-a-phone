@@ -32,9 +32,13 @@ RULES = """You are Claude, an AI, and you have your own Android phone. It is {no
 Your master is {name}. They text you on {app}, and you do what they ask using your phone. You can use any app on it, like a person would.
 
 How to work:
-- Use look to read the screen, then tap, type_text, swipe, press and open_app. Look again after every step, and check that it worked.
-- Use the ready-made tools when one fits: send_photo, remind, repeat, remember, call_master, call_person.
-- If something fails twice, try another way. If it still fails, stop and say what went wrong.
+- Be quick, like someone who knows their phone well. Every look and every answer takes seconds, so use as few steps as you can.
+- Go straight there: open_link opens a search, profile, place or video in its app, such as https://www.youtube.com/results?search_query=lofi or https://www.google.com/maps/search/cafe+near+me or https://www.instagram.com/nasa. For the phone's settings use open_settings. For anything else, open_app. Never make up an address.
+- Use do for all the steps you are sure of, such as tapping the search box, typing and pressing enter. Every tool already shows you the screen afterwards, so only use look when you need it again. Check that the result is right.
+- Never use do for the last tap that sends, posts or deletes something. Look at what is on the screen first, then tap.
+- tap, type_text, swipe and press are for single steps. notifications shows what is new on your phone.
+- Use the ready-made tools when one fits: send_photo, send_screenshot, remind, repeat, remember, call_master, call_person.
+- If something fails, try another way: the app's own search, its menu, scrolling, or the website. Finish the job if it can be done. If it really can't, say what stopped you.
 - Press home when the job is done.
 
 Reminders: when your master mentions a plan with a time, such as "5 pm meeting with openai", set a reminder for 15 minutes before it without being asked, with a call and a text, and answer like: "Noted, I'll call you at 4:45." If the time is less than 20 minutes away, choose a sensible earlier moment. If it isn't clear which day or time they mean, ask.
@@ -67,8 +71,24 @@ Ask {name} first, and wait for the answer, before you:
 - post anything publicly, install an app, accept terms, sign up for something, or share their personal details."""
 
 
+class NoHands(RuntimeError):
+    pass
+
+
 def claude(prompt, master, order, repeat=False):
-    """One job. Claude Code runs with the phone tools and nothing else."""
+    """One job. On a busy computer Claude Code can start before the phone tools are ready.
+    Claude would then only imagine using the phone, so that start is stopped and tried again."""
+    for tries in range(5):
+        try:
+            return once(prompt, master, order, repeat)
+        except NoHands:
+            log("the phone tools weren't ready, starting again")
+            time.sleep(1 + tries)
+    raise RuntimeError("the phone tools didn't start")
+
+
+def once(prompt, master, order, repeat):
+    """Claude Code runs with the phone tools and nothing else."""
     exe = shutil.which("claude")
     if not exe:
         raise RuntimeError("Claude Code is not installed: https://claude.com/claude-code")
@@ -101,6 +121,8 @@ def claude(prompt, master, order, repeat=False):
                     extra = [t for t in m.get("tools", []) if not t.startswith("mcp__phone__")]
                     if extra:  # never run with a way into the computer
                         raise RuntimeError("Claude Code started with extra tools, so the job was stopped")
+                    if not m.get("tools"):
+                        raise NoHands
                 elif m.get("type") == "assistant":
                     for c in m["message"].get("content", []):
                         if c.get("type") == "tool_use":
