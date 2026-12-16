@@ -64,6 +64,10 @@ class Base(unittest.TestCase):
             f.unlink(missing_ok=True)
         self.master = {"name": "Sam", "chat": messages.chat_id(MINE), "title": "Sam", "number": "+15550100123", "username": None}
         common.save(common.MASTER, self.master)
+        self.choose(callOthers=True)
+
+    def choose(self, **answers):
+        common.save(common.HOME / "config.json", {"owner": "Sam", "agreed": {"version": common.AGREEMENT}, **answers})
 
     def use(self, tool_, **args):
         r = hands.answer({"method": "tools/call", "params": {"name": tool_, "arguments": args}})
@@ -116,6 +120,25 @@ class Limits(Base):
             call.return_value = "ok"
             self.assertFalse(self.use("call_person", contact="Alex Roy", reason="x")[0])
             self.assertEqual(call.call_args[0][0], "+15550100199")
+
+    def test_the_answers_from_setup_are_kept(self):
+        common.save(live.ORDER, {"text": "call alex"})
+        self.choose(callOthers=False)
+        with mock.patch.object(hands, "place_call") as call:
+            self.assertIn("only call them", self.use("call_person", contact="Alex Roy", reason="x")[1])
+            call.assert_not_called()
+        self.choose(block=["Snap Chat", "Photos"])
+        self.phone.app = "com.snapchat.android"
+        self.assertIn("closed Snap Chat", self.use("tap", x=5, y=5)[1])
+        self.phone.app = "com.google.android.apps.photos"
+        self.assertIn("closed Photos", self.use("look")[1])
+
+    def test_nothing_runs_before_the_disclaimer(self):
+        common.save(common.HOME / "config.json", {"owner": "Sam"})
+        for args in (["run"], ["pair", "--number", "+15550100123"], ["try", "hello"]):
+            with mock.patch.object(sys, "argv", ["live.py", *args]), self.assertRaises(SystemExit) as stop:
+                live.main()
+            self.assertIn("setup.mjs", str(stop.exception))
 
     def test_unknown_tools_and_short_numbers(self):
         self.assertTrue(self.use("shell", cmd="ls")[0])

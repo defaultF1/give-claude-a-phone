@@ -10,7 +10,7 @@ import { randomBytes } from "node:crypto";
 import net from "node:net";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { FRAME, HERE, loadConfig, log, rms, sleep, wav } from "./lib.mjs";
+import { FRAME, HERE, loadConfig, log, mustHaveAgreed, ownerNumber, rms, sleep, wav } from "./lib.mjs";
 import { STYLES } from "./persona.mjs";
 import { ElevenLabs } from "./engines/elevenlabs.mjs";
 import { Free } from "./engines/free.mjs";
@@ -126,11 +126,15 @@ function untilTime(hhmm) {
 }
 
 async function call() {
+  mustHaveAgreed();
   if (!opt.reason) throw new Error('say why Claude is calling: --reason "..."');
   const wait = opt.at ? untilTime(opt.at) : 0;
   connectPhone();
   const number = opt.number ? opt.number.replace(/[\s()-]/g, "") : opt.contact ? contactNumber(opt.contact) : "";
   if (!isNumber(number)) throw new Error("give --number or --contact");
+  if (opt.yes && !config.callOthers && number.replace(/\D/g, "") !== ownerNumber().replace(/\D/g, "")) {
+    throw new Error("in the setup you chose that Claude only calls you. To call someone else, run this yourself without --yes, or change it: node setup.mjs");
+  }
   if (!opt.yes) {
     if (!process.stdin.isTTY) throw new Error("not dialing without a yes. Ask the person in charge, then add --yes");
     const rl = createInterface({ input: process.stdin, output: process.stdout });

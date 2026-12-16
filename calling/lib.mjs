@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FRAME = 640; // 20 ms of 16 kHz mono 16-bit audio
-const HOME = path.join(homedir(), ".give-claude-a-phone");
+const HOME = process.env.CLAUDE_PHONE_HOME || path.join(homedir(), ".give-claude-a-phone");
 const FILE = path.join(HOME, "config.json");
 
 export const loadConfig = () => (existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : {});
@@ -14,6 +14,13 @@ export function saveConfig(changes) {
   mkdirSync(HOME, { recursive: true });
   writeFileSync(FILE, JSON.stringify({ ...loadConfig(), ...changes }, null, 2) + "\n");
   return FILE;
+}
+
+export const AGREEMENT = 1; // raise this when DISCLAIMER.md changes in a way people must accept again
+// The number of the person Claude works for, once they have paired their chat.
+export const ownerNumber = () => { try { return JSON.parse(readFileSync(path.join(HOME, "master.json"), "utf8")).number || ""; } catch { return ""; } };
+export function mustHaveAgreed() {
+  if (loadConfig().agreed?.version !== AGREEMENT) throw new Error("finish the setup first, it takes two minutes: node setup.mjs");
 }
 
 const t0 = Date.now();

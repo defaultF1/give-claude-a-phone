@@ -10,9 +10,11 @@ It is three things in one repo:
 
 Nothing is installed on the phone, and it doesn't need root.
 
+> **Before you start:** you are giving an AI real control of a phone. Use a spare one, without your bank or payment apps. Read [DISCLAIMER.md](DISCLAIMER.md), which you have to accept during setup.
+
 ## What you need
 
-- An Android phone with a working SIM, and a Windows, Mac or Linux computer
+- A spare Android phone with a working SIM, and a Windows, Mac or Linux computer
 - [Claude Code](https://claude.com/claude-code), [Node.js](https://nodejs.org) 22 or newer, [uv](https://docs.astral.sh/uv/), and [adb](https://developer.android.com/tools/releases/platform-tools)
 
 iPhones can be controlled through phone-harness on a Mac, but calling is Android only.
@@ -23,10 +25,13 @@ iPhones can be controlled through phone-harness on a Mac, but calling is Android
 git clone https://github.com/defaultF1/give-claude-a-phone.git
 cd give-claude-a-phone
 uv tool install --python 3.12 ./phone-harness
-phone-harness config set telemetry false
+claude auth login
+node setup.mjs
 ```
 
-The last line turns off phone-harness's tracking. See [Privacy](#privacy) for what it sends if you leave it on.
+On Windows, if PowerShell blocks `claude`, type `claude.cmd auth login`.
+
+`setup.mjs` asks you seven short questions: your name, the disclaimer, whether it's a spare phone, Claude's voice, whether he may call other people, which apps are closed to him, and whether to turn off phone-harness's tracking. Claude can't call anyone or take orders until you've done it. Your answers stay on your computer, and you can change them by running it again.
 
 Connect the phone by following [phone-harness/setup/android.md](phone-harness/setup/android.md). Then open this folder in Claude Code and say:
 
@@ -43,7 +48,7 @@ node calling/call.mjs check
 Practice first. This talks to a recorded caller and needs no phone:
 
 ```bash
-node calling/call.mjs practice --name Sam
+node calling/call.mjs practice
 ```
 
 Then a real one. It asks before dialing:
@@ -57,7 +62,7 @@ Add `--at 16:45` to place the call later today.
 ## Text him like a person
 
 ```bash
-uv run --project phone-harness python agent/live.py pair --name Sam --number +15551234567
+uv run --project phone-harness python agent/live.py pair --number +15551234567
 uv run --project phone-harness python agent/live.py run
 ```
 
@@ -80,7 +85,7 @@ The free one is used until you set up ElevenLabs. Both are explained in [calling
 - Calls, WhatsApp messages and the camera on one phone: a Samsung Galaxy M05 with Android 16, from Windows 11. Many phones may block access to call audio, so run `check` first.
 - Real calls have used ElevenLabs. The free engine has only been tested in practice calls.
 
-- Claude living in the phone is new. NOT_LIVE_YET
+- Claude living in the phone is new. It has been tested on a pretend phone and with single jobs on a real one. A full day of texting and reminders has not been tested yet.
 
 ## Please use it decently
 

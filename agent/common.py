@@ -18,6 +18,9 @@ OFF_LIMITS = re.compile(
     r"|authenticator|lastpass|bitwarden|1password|onepassword|dashlane|keepass|samsungpass|samsung\.android\.spay", re.I)
 
 
+AGREEMENT = 1  # the same number as in calling/lib.mjs
+
+
 class NotAllowed(RuntimeError):
     pass
 
@@ -36,6 +39,16 @@ def save(path, data):
     part.replace(path)
 
 
+def settings():
+    """What the owner chose in setup.mjs."""
+    return load(HOME / "config.json", {})
+
+
+def must_have_agreed():
+    if (settings().get("agreed") or {}).get("version") != AGREEMENT:
+        sys.exit("Finish the setup first, it takes two minutes: node setup.mjs")
+
+
 def helpers():
     """phone-harness, loaded late so tests can stand in for it."""
     os.environ.setdefault("PHONE_HARNESS_PLATFORM", "android")
@@ -52,6 +65,10 @@ def quote(text):
 
 
 def check_app(package):
+    squash = lambda s: re.sub(r"[\W_]", "", (s or "").lower())
+    for app in settings().get("block", []):  # closed by the owner in the setup
+        if len(squash(app)) >= 3 and squash(app) in squash(package):
+            raise NotAllowed(f"your master closed {app} to you. Tell them so.")
     if package and OFF_LIMITS.search(package):
         raise NotAllowed(f"{package} is off limits. Payment, bank, password and sign-in code apps are for your master only. Tell them so.")
 

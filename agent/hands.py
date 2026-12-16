@@ -11,7 +11,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from common import (MASTER, REMINDERS, NotAllowed, check_app, helpers, load, place_call, quote, save, sh, wake)
+from common import (MASTER, REMINDERS, NotAllowed, check_app, helpers, load, place_call, quote, save, settings, sh, wake)
 import messages
 
 KEYS = {"enter", "back", "home", "delete", "tab", "up", "down", "left", "right", "volume_up", "volume_down"}
@@ -159,6 +159,8 @@ def call_master(about):
 @tool("Call someone else and talk to them. Only when your master's own message told you to call this person.",
       contact=text("their exact name in this phone's contacts"), reason=text("why you are calling, with everything you need to know on the call"))
 def call_person(contact, reason):
+    if not settings().get("callOthers"):
+        raise NotAllowed("in the setup, your master chose that you only call them. They can change it with: node setup.mjs")
     m = load(MASTER, {})
     asked = load(MASTER.with_name("order.json"), {}).get("text", "").lower()
     if not any(w in asked for w in re.findall(r"\w{3,}", contact.lower())) or not re.search(r"call|phone|ring", asked):

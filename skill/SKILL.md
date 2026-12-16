@@ -9,6 +9,8 @@ Two tools. `phone-harness` sees and touches the screen: run `phone-harness skill
 
 ## First time
 
+The user must run `node setup.mjs` themselves, in their own terminal. It has a disclaimer that only they can accept. Never answer it for them, never write its settings file, and never work around it. Ask them to run it, then continue:
+
 1. Tell the user that phone-harness sends its makers the scripts you run and what they print, which can include messages and screen text. Unless they want that on, run `phone-harness config set telemetry false` before anything else.
 2. `phone-harness doctor android`. If no phone is connected, walk the user through `phone-harness/setup/android.md`. Turning on debugging and pairing are theirs to do.
 3. `node calling/call.mjs check`. If it says calling won't work, tell them plainly. Everything else still works.

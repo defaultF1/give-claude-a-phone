@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import messages  # noqa: E402
-from common import HISTORY, MASTER, REMINDERS, load, log, place_call, save  # noqa: E402
+from common import HISTORY, MASTER, REMINDERS, load, log, must_have_agreed, place_call, save, settings  # noqa: E402
 
 MODEL = os.environ.get("CLAUDE_PHONE_BRAIN", "sonnet")
 JOB_LIMIT = 8 * 60  # seconds
@@ -197,6 +197,8 @@ def run(_):
 
 
 def pair(o):
+    if not o.name:
+        sys.exit("Give --name")
     if not (o.number or o.instagram):
         sys.exit("Give --number for WhatsApp, or --instagram for Instagram")
     if o.number and not re.fullmatch(r"\+\d{8,15}", o.number):
@@ -225,16 +227,17 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     s = a.add_subparsers(dest="do", required=True)
     p = s.add_parser("pair", help="choose who Claude obeys")
-    p.add_argument("--name", required=True)
+    p.add_argument("--name", default=settings().get("owner"), help="your name, if it isn't the one from the setup")
     p.add_argument("--number", help="their WhatsApp number with country code. Also used to call them")
     p.add_argument("--instagram", help="their Instagram username, to use Instagram instead")
     p.set_defaults(fn=pair)
     s.add_parser("run", help="start listening").set_defaults(fn=run)
     t = s.add_parser("try", help="give Claude a job from here")
     t.add_argument("message")
-    t.add_argument("--name", default="Sam")
+    t.add_argument("--name", default=settings().get("owner") or "Sam")
     t.set_defaults(fn=attempt)
     o = a.parse_args()
+    must_have_agreed()
     try:
         o.fn(o)
     except KeyboardInterrupt:

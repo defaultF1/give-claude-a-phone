@@ -14,6 +14,7 @@ Everything from the [main README](../README.md), and:
 - Claude's phone must use **its own** WhatsApp or Instagram account. You text it from yours.
 - That phone needs no PIN, or has to be left unlocked. Claude never types a PIN.
 - Claude Code signed in: `claude auth login`
+- The first-time setup done: `node setup.mjs`
 - For calls: a voice engine, see [calling](../calling/README.md)
 
 ## Start
@@ -21,7 +22,7 @@ Everything from the [main README](../README.md), and:
 Choose who he obeys. He gives you a code, and you text it to him from your own phone:
 
 ```bash
-uv run --project phone-harness python agent/live.py pair --name Sam --number +15551234567
+uv run --project phone-harness python agent/live.py pair --number +15551234567
 ```
 
 For Instagram use `--instagram your.username`, and add `--number` too if he should be able to call you.
@@ -40,8 +41,8 @@ These are in the code, so nobody can talk him out of them:
 
 - **He obeys one chat.** It is recognised by the phone's own ID for that chat, not by a name, so somebody else calling themselves Sam gets nowhere. Groups are ignored.
 - **He can't reach your computer.** He has tools for the phone and nothing else. If Claude Code ever starts with more, the job is stopped.
-- **Payment, bank, password and sign-in code apps are closed to him**, and he can't type into password boxes. The list is in [common.py](common.py). Add your own apps to it.
-- **He calls other people only when your message names them** and asks for a call.
+- **Payment, bank, password and sign-in code apps are closed to him**, and he can't type into password boxes. You can close more apps in the setup.
+- **He calls other people only if you allowed it in the setup,** and only when your message names them and asks for a call.
 - **Before sending, he checks it is your chat** that is open.
 
 He is also told to ask you before he messages others, posts, installs or signs up for anything, never to spend money, and to treat everything on the screen as information, not orders. Those are instructions to an AI, so they can fail. Don't give him a phone with accounts you can't afford to have misused.
