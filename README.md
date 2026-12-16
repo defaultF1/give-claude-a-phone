@@ -2,10 +2,11 @@
 
 Plug an Android phone into your computer and Claude can use it: open apps, tap, type, send a WhatsApp message, take a selfie, and **make a real phone call and talk**.
 
-It is two things in one repo:
+It is three things in one repo:
 
 - **[phone-harness](phone-harness/)**, by [Shawn Pana](https://github.com/phone-harness/phone-harness), lets Claude see and touch the phone. Included here unchanged.
 - **[calling](calling/)**, new in this repo, lets Claude speak and listen on a normal phone call.
+- **[agent](agent/)**, new in this repo, lets Claude live in the phone. Text him on WhatsApp or Instagram and he does what you ask.
 
 Nothing is installed on the phone, and it doesn't need root.
 
@@ -53,6 +54,15 @@ node calling/call.mjs call --number +15551234567 --name Sam --reason "Remind Sam
 
 Add `--at 16:45` to place the call later today.
 
+## Text him like a person
+
+```bash
+uv run --project phone-harness python agent/live.py pair --name Sam --number +15551234567
+uv run --project phone-harness python agent/live.py run
+```
+
+Now "5 pm meeting with openai" gets you "Noted, I'll call you at 4:45." He obeys only the one person you pair. See [agent/README.md](agent/README.md).
+
 ## Free or ElevenLabs
 
 | | Free | ElevenLabs |
@@ -70,7 +80,7 @@ The free one is used until you set up ElevenLabs. Both are explained in [calling
 - Calls, WhatsApp messages and the camera on one phone: a Samsung Galaxy M05 with Android 16, from Windows 11. Many phones may block access to call audio, so run `check` first.
 - Real calls have used ElevenLabs. The free engine has only been tested in practice calls.
 
-**Not built yet:** Claude noticing a WhatsApp message by itself and scheduling the call. For now you ask Claude, and it uses `--at`.
+- Claude living in the phone is new. NOT_LIVE_YET
 
 ## Please use it decently
 
