@@ -153,7 +153,8 @@ def repeat(master, item):
     try:
         answer = claude(f"It is time for your repeating task. {master['name']} asked for it with: \"{item['said']}\"\n\nThe task: {item['task']}\n\n"
                         f"Do it now. {master['name']} isn't in this chat at the moment, so if you need a decision, ask for it in your answer and stop there. "
-                        "Answer with the message to send them. If there is nothing they need to know, answer only: NOTHING", master, item["said"], repeat=True)
+                        "Your whole answer is texted to them as it is, so write only that text: to them as \"you\", short, like a message from a friend who works for them, with no headings and no notes about your work. "
+                    "Mention anything suspicious in one short sentence. If there is nothing they need to know, answer only: NOTHING", master, item["said"], repeat=True)
         log("Claude:", answer)
         if answer and not answer.strip(" .").endswith("NOTHING"):
             messages.reply(master, answer)
