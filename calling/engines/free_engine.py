@@ -22,12 +22,21 @@ MODELS = {  # saved as: (file to download, the SHA-256 it must have)
 }
 WHISPER = os.environ.get("CLAUDE_PHONE_WHISPER", "base")
 WHISPER_VERSION = {"base": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"}  # the exact copy that was tested
-VOICE = os.environ.get("CLAUDE_PHONE_VOICE", "am_michael")
+VOICES = {"american": "am_michael", "british": "bm_george", "indian": "hm_omega"}
+VOICE = os.environ.get("CLAUDE_PHONE_VOICE", "american")  # one of these, or any Kokoro voice
 MODEL = os.environ.get("CLAUDE_PHONE_MODEL", "haiku")
 PAUSE = 0.55  # seconds of quiet that mean the other person has finished
 EARLY = 0.25  # start working out what they said after this much quiet
 
 out, lock = sys.stdout.buffer, threading.Lock()
+
+
+def indian(sounds):
+    """British pronunciation to Indian English: steady vowels in "go" and "day", "th" as t/d,
+    a harder t, a tapped r, and v and w that meet in the middle."""
+    for a, b in (("\u0259\u028a", "o\u02d0"), ("e\u026a", "e\u02d0"), ("\u03b8", "t\u02b0"), ("\u00f0", "d"), ("w", "\u028b"), ("v", "\u028b"), ("\u0279", "\u027e")):
+        sounds = sounds.replace(a, b)
+    return re.sub("t(?![\u0283\u02b0])", "\u0288", sounds)
 
 
 def packet(kind, body):
@@ -129,7 +138,9 @@ class Call:
         threading.Thread(target=self.think, daemon=True).start()
 
     def speech(self, text):
-        x, rate = self.tts.create(text, voice=VOICE, speed=1.0, lang="en-us")
+        voice = VOICES.get(VOICE, VOICE)
+        sounds = self.tts.tokenizer.phonemize(text, "en-us" if voice[0] == "a" else "en-gb")
+        x, rate = self.tts.create(indian(sounds) if voice[0] == "h" else sounds, voice=voice, speed=1.0, is_phonemes=True)
         loud = np.flatnonzero(np.abs(x) > 0.01)  # trim silence so replies start at once
         if len(loud):
             x = x[max(0, loud[0] - 480): loud[-1] + 2400]

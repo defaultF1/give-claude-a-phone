@@ -27,6 +27,7 @@ Options:
   --opening "..."         the first thing Claude says
   --engine free           elevenlabs or free (default: elevenlabs if it is set up, else free)
   --style indian          plain or indian
+  --voice indian          free engine: american, british or indian
   --save FILE             practice only: where to save the recording
   --yes                   don't ask before dialing. Only use it when the person in charge has said yes`;
 
@@ -36,7 +37,7 @@ const config = loadConfig();
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
-  options: Object.fromEntries(["number", "contact", "name", "owner", "reason", "opening", "engine", "style", "at", "save", "lines"]
+  options: Object.fromEntries(["number", "contact", "name", "owner", "reason", "opening", "engine", "style", "voice", "at", "save", "lines"]
     .map((k) => [k, { type: "string" }]).concat([["yes", { type: "boolean" }], ["help", { type: "boolean", short: "h" }]])),
 });
 
@@ -49,9 +50,10 @@ function makeEngine() {
   const owner = opt.owner || config.owner || callee;
   const style = STYLES[opt.style || config.style || "plain"];
   if (!style) throw new Error(`unknown style, use one of: ${Object.keys(STYLES).join(", ")}`);
+  if (opt.voice && engineName !== "free") throw new Error("--voice is for the free engine. For ElevenLabs, choose the voice with setup-elevenlabs.mjs");
   log("engine:", engineName);
   return new Kind({
-    callee, owner, style,
+    callee, owner, style, voice: engineName === "free" ? opt.voice || config.voice : undefined,
     opening: opt.opening || (callee === owner ? `Hello ${callee}, this is Claude.` : `Hello ${callee}, this is Claude, ${owner}'s AI.`),
     reason: opt.reason || `A reminder ${owner} asked for. ${callee} has a team meeting today at five.`,
     recorded: engineName === "free" ? "no, it isn't recorded."

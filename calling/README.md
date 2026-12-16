@@ -16,11 +16,19 @@ Nothing to sign up for except Claude Code. Sign in once with `claude auth login`
 node calling/call.mjs practice --engine free
 ```
 
+Choose an accent with `--voice`: `indian`, `british` or `american`. They are all in the same download.
+
+```bash
+node calling/call.mjs practice --engine free --voice indian --style indian
+```
+
+The Indian voice is a Hindi speaker's voice from Kokoro, with Indian pronunciation added by this project.
+
 The first run downloads about 750 MB: speech recognition (Whisper), the voice (Kokoro), and what they need to run. During a call Claude Code answers using your normal Claude plan, with all its tools switched off.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `CLAUDE_PHONE_VOICE` | `am_michael` | Any [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) in English |
+| `CLAUDE_PHONE_VOICE` | `american` | `american`, `british`, `indian`, or any [Kokoro voice](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) in English |
 | `CLAUDE_PHONE_MODEL` | `haiku` | The Claude model. Haiku is the fastest |
 | `CLAUDE_PHONE_WHISPER` | `base` | `small` hears better but is slower |
 

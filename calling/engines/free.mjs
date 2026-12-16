@@ -8,7 +8,8 @@ export class Free extends Engine {
   async connect() {
     const py = process.env.CLAUDE_PHONE_PYTHON;
     const script = path.join(HERE, "engines", "free_engine.py");
-    this.p = py ? spawn(py, [script], { stdio: "pipe" }) : spawn("uv", ["run", "--quiet", "--locked", "--python", "3.12", "--script", script], { stdio: "pipe" });
+    const env = { ...process.env, ...(this.vars.voice && { CLAUDE_PHONE_VOICE: this.vars.voice }) };
+    this.p = py ? spawn(py, [script], { stdio: "pipe", env }) : spawn("uv", ["run", "--quiet", "--locked", "--python", "3.12", "--script", script], { stdio: "pipe", env });
     this.p.stdin.on("error", () => { });
     this.p.stderr.on("data", (d) => { if (process.env.DEBUG) process.stderr.write(d); else this.err = ((this.err || "") + d).slice(-600); });
     let buf = Buffer.alloc(0);

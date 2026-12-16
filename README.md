@@ -58,9 +58,9 @@ Add `--at 16:45` to place the call later today.
 | | Free | ElevenLabs |
 | --- | --- | --- |
 | Cost | Nothing beyond your Claude plan | Free plan has a small monthly allowance, then paid. See [their pricing](https://elevenlabs.io/pricing) |
-| Voice | Good, American English | The most natural, many accents |
+| Voice | Good: Indian, British or American English | The most natural, many accents |
 | Languages | English only | English, Hindi, Hinglish and more |
-| Reply time in practice calls | About 1.5 seconds, plus Claude's thinking time | About 1 to 1.5 seconds |
+| Reply time in practice calls | About 2.5 seconds | About 1 to 1.5 seconds |
 | Where the audio goes | Stays on your computer. Only the text goes to Claude | To ElevenLabs |
 
 The free one is used until you set up ElevenLabs. Both are explained in [calling/README.md](calling/README.md).
@@ -68,7 +68,7 @@ The free one is used until you set up ElevenLabs. Both are explained in [calling
 ## What has been tested
 
 - Calls, WhatsApp messages and the camera on one phone: a Samsung Galaxy M05 with Android 16, from Windows 11. Many phones may block access to call audio, so run `check` first.
-- Real calls have used ElevenLabs. The free engine has only been tested in practice, with scripted answers standing in for Claude.
+- Real calls have used ElevenLabs. The free engine has only been tested in practice calls.
 
 **Not built yet:** Claude noticing a WhatsApp message by itself and scheduling the call. For now you ask Claude, and it uses `--at`.
 
